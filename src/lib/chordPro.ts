@@ -1,4 +1,4 @@
-import { toNashvilleNumbers, transposeChords } from './songCharts'
+import { toNashvilleNumbers, transposeChords } from './songCharts.ts'
 
 export type ChordProLine = { chord: string; text: string }[]
 
@@ -9,22 +9,13 @@ export function transformChordPro(source: string, fromKey: string, toKey: string
   })
 }
 
+// Splits "[G]Hello [D7]there" into chords paired with the words that follow them,
+// so each chord is drawn directly above its own word.
 export function parseChordProLine(line: string): ChordProLine {
-  const tokens: ChordProLine = []
-  let cursor = 0
-  const chordPattern = /\[([^\]]+)\]/g
-  let match: RegExpExecArray | null
-  while ((match = chordPattern.exec(line))) {
-    const textBefore = line.slice(cursor, match.index)
-    if (textBefore || !tokens.length) tokens.push({ chord: '', text: textBefore })
-    tokens.push({ chord: match[1], text: '' })
-    cursor = match.index + match[0].length
-  }
-  const trailingText = line.slice(cursor)
-  if (trailingText || !tokens.length) {
-    const last = tokens[tokens.length - 1]
-    if (last && last.text === '' && last.chord) last.text = trailingText
-    else tokens.push({ chord: '', text: trailingText })
+  const [intro, ...parts] = line.split(/\[([^\]]+)\]/)
+  const tokens: ChordProLine = intro || !parts.length ? [{ chord: '', text: intro }] : []
+  for (let index = 0; index < parts.length; index += 2) {
+    tokens.push({ chord: parts[index], text: parts[index + 1] })
   }
   return tokens
 }

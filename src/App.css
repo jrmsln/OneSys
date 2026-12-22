@@ -110,3 +110,26 @@ button { font: inherit; cursor: pointer; }
 .section-heading { display: flex; justify-content: space-between; align-items: end; margin: 43px 0 17px; }.section-heading h2, .panel h2 { margin: 0; font-size: 20px; letter-spacing: -.6px; }.text-button, .more-button { border: 0; background: transparent; color: var(--forest); font-size: 11px; font-weight: 700; padding: 8px 0; }.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; }.stat-card, .panel { background: #fff; border: 1px solid var(--line); border-radius: 4px; }.stat-card { padding: 20px 21px 17px; }.stat-label { color: #89938f; font: 10px 'DM Mono', monospace; letter-spacing: .7px; }.stat-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; }.green { background: #80b082; }.orange { background: var(--orange); }.blue { background: var(--blue); }.stat-card > strong { display: block; font-size: 34px; margin: 17px 0 14px; letter-spacing: -1px; }.stat-footer { border-top: 1px solid #edf0ed; padding-top: 12px; display: flex; justify-content: space-between; color: #87918c; font: 10px 'DM Mono', monospace; }.warning { color: #b8783d; }.trend { color: #80b082; }.mini-bars { display: flex; align-items: end; gap: 3px; height: 12px; }.mini-bars i { display: block; width: 3px; background: #86b485; height: 6px; }.mini-bars i:nth-child(2), .mini-bars i:nth-child(4) { height: 10px; }.mini-bars i:nth-child(3) { height: 8px; }
 .lower-grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 13px; margin-top: 43px; }.panel { padding: 23px 24px; }.panel-heading { display: flex; justify-content: space-between; align-items: start; }.service-list { margin-top: 18px; }.service-row { width: 100%; display: flex; align-items: center; border: 0; border-top: 1px solid #edf0ed; background: transparent; padding: 14px 0; text-align: left; color: var(--ink); }.service-row time { color: #89938f; font: 10px 'DM Mono', monospace; width: 54px; }.service-info { display: flex; flex-direction: column; gap: 4px; flex: 1; }.service-info strong { font-size: 12px; }.service-info small { color: var(--muted); font-size: 10px; }.status { font: 10px 'DM Mono', monospace; margin-right: 18px; }.ready { color: #669c70; }.attention { color: #c47d3c; }.draft { color: #8d9892; }.row-arrow { color: #aab5ae; }.focus-panel { background: #e3ebdc; border-color: #d7e2cf; min-height: 210px; }.focus-panel h2 { font-size: 22px; margin: 22px 0 10px; }.focus-panel p:not(.eyebrow) { color: #68776e; font-size: 12px; line-height: 1.7; max-width: 230px; }.outline-button { background: transparent; border: 1px solid #9cb295; color: var(--forest); font-size: 11px; font-weight: 700; border-radius: 3px; padding: 9px 11px; margin-top: 15px; }.empty-view { padding: 12vh 0; }.empty-view p:not(.eyebrow) { margin-bottom: 28px; }.primary-button { padding: 12px 16px; }
 
+/* Setlist order, service keys, charts and availability */
+.chordpro-workspace.reading { display: block; }
+.chordpro-workspace.reading .chordpro-preview { min-height: 0; }
+.status.confirmed { color: #3f6e46; }
+.status.declined { color: #ba6735; }
+.detail-song { width: 100%; border: 0; border-bottom: 1px solid #f0f2f0; background: transparent; color: var(--ink); text-align: left; min-height: 44px; align-items: center; cursor: pointer; }
+.detail-song:hover, .detail-song:focus-visible { background: #f0f5ec; }
+.detail-song span { white-space: nowrap; }
+.setlist-song-button { border: 0; background: transparent; padding: 4px 0; color: var(--ink); text-align: left; cursor: pointer; }
+.setlist-song-button:hover strong { text-decoration: underline; }
+.setlist-controls { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.setlist-controls select, .setlist-controls button { min-height: 36px; border: 1px solid var(--line); border-radius: 3px; background: #fbfcfa; color: var(--ink); font-size: 11px; }
+.setlist-controls button { min-width: 36px; font-size: 14px; cursor: pointer; }
+.setlist-controls button:disabled { opacity: .35; cursor: default; }
+.setlist-row .remove-lineup-button { margin-left: 0; }
+.availability-warning { flex-basis: 100%; margin: 0; color: #ba6735; font-size: 11px; }
+@media (max-width: 700px) {
+  .setlist-row { flex-wrap: wrap; }
+  .setlist-row .setlist-song-button { flex: 1 0 calc(100% - 60px); min-width: 0; }
+  .setlist-controls { order: 3; margin-left: 0; }
+  .setlist-row .remove-lineup-button { order: 4; margin-left: auto; min-height: 36px; }
+  .setlist-row .setlist-controls + .remove-lineup-button { width: auto; }
+}
