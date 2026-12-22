@@ -2,6 +2,8 @@
 import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabase";
+import { SONG_KEYS } from "../lib/songCharts";
+import { ChordProChartModal, type SongChart } from "./ChordProChartModal";
 
 interface Service {
   id: string;
@@ -33,8 +35,13 @@ interface SetlistSong {
   id: string;
   song_id: string;
   position: number;
-  title: string;
-  artist: string | null;
+  service_key: string | null;
+  song: SongChart;
+}
+interface AvailabilityResponse {
+  user_id: string;
+  is_available: boolean;
+  note: string | null;
 }
 
 type WorkflowStep = "details" | "lineup" | "setlist";
@@ -68,6 +75,9 @@ export function ServicesView({
     { id: string; title: string; artist: string | null }[]
   >([]);
   const [canManage, setCanManage] = useState(false);
+  const [availability, setAvailability] = useState<AvailabilityResponse[]>([]);
+  const [setlistId, setSetlistId] = useState("");
+  const [openSong, setOpenSong] = useState<SetlistSong | null>(null);
   const [confirmRemove, setConfirmRemove] = useState("");
   const [confirmArchive, setConfirmArchive] = useState(false);
 
@@ -135,13 +145,16 @@ export function ServicesView({
       setError(setlistError.message);
       return;
     }
+    setSetlistId(setlist?.id || "");
     if (!setlist) {
       setSetlistSongs([]);
       return;
     }
     const { data, error: songsError } = await supabase
       .from("setlist_songs")
-      .select("id, song_id, position, songs(title, artist)")
+      .select(
+        "id, song_id, position, service_key, songs(id, title, artist, source_url, lyrics, chords, song_key, notation_mode, chart_sections, chordpro_source)",
+      )
       .eq("setlist_id", setlist.id)
       .order("position");
     if (songsError) {
@@ -149,14 +162,24 @@ export function ServicesView({
       return;
     }
     setSetlistSongs(
-      (data || []).map((row: any) => ({
-        id: row.id,
-        song_id: row.song_id,
-        position: row.position,
-        title: row.songs?.title || "Song",
-        artist: row.songs?.artist || null,
-      })),
+      (data || [])
+        .filter((row: any) => row.songs)
+        .map((row: any) => ({
+          id: row.id,
+          song_id: row.song_id,
+          position: row.position,
+          service_key: row.service_key,
+          song: row.songs,
+        })),
     );
+  }
+  async function loadAvailability(serviceDate: string) {
+    const { data, error: availabilityError } = await supabase
+      .from("availability")
+      .select("user_id, is_available, note")
+      .eq("available_date", serviceDate);
+    if (availabilityError) setError(availabilityError.message);
+    setAvailability(data || []);
   }
   useEffect(() => {
     void Promise.all([loadServices(), loadOptions()]);
@@ -179,6 +202,68 @@ export function ServicesView({
   useEffect(() => {
     if (selectedService) void loadSetlist(selectedService.id);
   }, [selectedService, songs]);
+
+  const serviceDate = selectedService?.service_date;
+  useEffect(() => {
+    if (serviceDate) void loadAvailability(serviceDate);
+  }, [serviceDate]);
+
+  // Members who can still be added, with the available ones first.
+  const responseFor = (userId: string) =>
+    availability.find((response) => response.user_id === userId);
+  const availabilityLabel = (userId: string) => {
+    const response = responseFor(userId);
+    if (!response) return "No response";
+    return response.is_available ? "Available" : "Unavailable";
+  };
+  const availabilityOrder = ["Available", "No response", "Unavailable"];
+  const assignableMembers = members
+    .filter((member) => !assignments.some((row) => row.user_id === member.id))
+    .sort(
+      (a, b) =>
+        availabilityOrder.indexOf(availabilityLabel(a.id)) -
+        availabilityOrder.indexOf(availabilityLabel(b.id)),
+    );
+  const chosenResponse = responseFor(memberId);
+
+  async function moveSong(index: number, direction: -1 | 1) {
+    if (!selectedService || !canManage || selectedService.status === "completed")
+      return;
+    const reordered = [...setlistSongs];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(index + direction, 0, moved);
+    // Show the new order right away, then save it.
+    setSetlistSongs(reordered);
+    setSaving(true);
+    setError("");
+    const { error: reorderError } = await supabase.rpc("reorder_setlist", {
+      target_setlist_id: setlistId,
+      ordered_ids: reordered.map((song) => song.id),
+    });
+    if (reorderError) {
+      await loadSetlist(selectedService.id);
+      setError(reorderError.message);
+    }
+    setSaving(false);
+  }
+  async function saveServiceKey(id: string, key: string) {
+    if (!selectedService || !canManage || selectedService.status === "completed")
+      return;
+    setSaving(true);
+    setError("");
+    const { error: keyError } = await supabase
+      .from("setlist_songs")
+      .update({ service_key: key || null })
+      .eq("id", id);
+    if (keyError) setError(keyError.message);
+    else
+      setSetlistSongs((current) =>
+        current.map((song) =>
+          song.id === id ? { ...song, service_key: key || null } : song,
+        ),
+      );
+    setSaving(false);
+  }
 
   async function createService(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -590,9 +675,9 @@ export function ServicesView({
                     required
                   >
                     <option value="">Select member</option>
-                    {members.map((member) => (
+                    {assignableMembers.map((member) => (
                       <option value={member.id} key={member.id}>
-                        {member.full_name}
+                        {member.full_name} - {availabilityLabel(member.id)}
                       </option>
                     ))}
                   </select>
@@ -615,6 +700,12 @@ export function ServicesView({
                   >
                     Add to lineup
                   </button>
+                  {memberId && chosenResponse?.is_available === false && (
+                    <p className="availability-warning">
+                      This member is unavailable on this date
+                      {chosenResponse.note ? `: ${chosenResponse.note}` : "."}
+                    </p>
+                  )}
                 </form>
               ) : (
                 <p className="service-empty">
@@ -632,9 +723,12 @@ export function ServicesView({
                       </span>
                       <span className="service-info">
                         <strong>{assignment.memberName}</strong>
-                        <small>{assignment.roleName}</small>
+                        <small>
+                          {assignment.roleName} -{" "}
+                          {availabilityLabel(assignment.user_id)}
+                        </small>
                       </span>
-                      <span className="status pending">
+                      <span className={"status " + assignment.status}>
                         {assignment.status}
                       </span>
                       {canManage && selectedService.status !== "completed" && (
@@ -703,13 +797,54 @@ export function ServicesView({
                 <p className="service-empty">No songs added yet.</p>
               ) : (
                 <div className="song-list">
-                  {setlistSongs.map((song) => (
-                    <div className="song-row" key={song.id}>
-                      <span className="song-mark">{song.position}</span>
-                      <span className="service-info">
-                        <strong>{song.title}</strong>
-                        <small>{song.artist || "Artist not added"}</small>
-                      </span>
+                  {setlistSongs.map((song, index) => (
+                    <div className="song-row setlist-row" key={song.id}>
+                      <span className="song-mark">{index + 1}</span>
+                      <button
+                        type="button"
+                        className="service-info setlist-song-button"
+                        onClick={() => setOpenSong(song)}
+                      >
+                        <strong>{song.song.title}</strong>
+                        <small>{song.song.artist || "Artist not added"}</small>
+                      </button>
+                      {canManage && selectedService.status !== "completed" ? (
+                        <span className="setlist-controls">
+                          <select
+                            aria-label={`Service key for ${song.song.title}`}
+                            value={song.service_key || ""}
+                            disabled={saving}
+                            onChange={(event) =>
+                              void saveServiceKey(song.id, event.target.value)
+                            }
+                          >
+                            <option value="">
+                              Original{song.song.song_key ? ` (${song.song.song_key})` : ""}
+                            </option>
+                            {SONG_KEYS.map((key) => (
+                              <option key={key}>{key}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            aria-label={`Move ${song.song.title} up`}
+                            disabled={saving || index === 0}
+                            onClick={() => void moveSong(index, -1)}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move ${song.song.title} down`}
+                            disabled={saving || index === setlistSongs.length - 1}
+                            onClick={() => void moveSong(index, 1)}
+                          >
+                            ↓
+                          </button>
+                        </span>
+                      ) : (
+                        song.service_key && <span className="status">Key of {song.service_key}</span>
+                      )}
                       {canManage && selectedService.status !== "completed" && (
                         <button
                           className="remove-lineup-button"
@@ -733,7 +868,17 @@ export function ServicesView({
               </button>
             </section>
           )}
+          {error && <p className="form-error">{error}</p>}
         </>
+      )}
+      {openSong && (
+        <ChordProChartModal
+          song={openSong.song}
+          canEdit={false}
+          initialViewKey={openSong.service_key}
+          onClose={() => setOpenSong(null)}
+          onSaved={() => {}}
+        />
       )}
     </section>
   );

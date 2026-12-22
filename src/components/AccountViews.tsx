@@ -19,7 +19,7 @@ export function ProfileView({ session, onBack, installPrompt, installed, onInsta
 
   useEffect(() => {
     async function loadProfile() {
-      const { data } = await supabase.from('profiles').select('full_name, username, phone, bio, address, facebook_url, avatar_url').eq('id', session.user.id).maybeSingle()
+      const { data } = await supabase.rpc('get_my_profile').maybeSingle<{ full_name: string; username: string | null; phone: string | null; bio: string | null; address: string | null; facebook_url: string | null; avatar_url: string | null }>()
       if (data) {
         setName(data.full_name || session.user.user_metadata.full_name || '')
         setUsername(data.username || '')
@@ -54,8 +54,7 @@ export function ProfileView({ session, onBack, installPrompt, installed, onInsta
       return
     }
 
-    const { error: profileError } = await supabase.from('profiles').upsert({
-      id: session.user.id,
+    const profile = {
       username: trimmedUsername,
       full_name: trimmedName || session.user.email?.split('@')[0] || 'Team member',
       phone: trimmedPhone || null,
@@ -63,7 +62,13 @@ export function ProfileView({ session, onBack, installPrompt, installed, onInsta
       address: trimmedAddress || null,
       facebook_url: trimmedFacebookUrl || null,
       avatar_url: trimmedAvatarUrl || null,
-    }, { onConflict: 'id' })
+    }
+    // Phone and address are private columns, so update first and only insert when no profile exists yet.
+    const { data: updatedRows, error: updateError } = await supabase.from('profiles').update(profile).eq('id', session.user.id).select('id')
+    const { error: insertError } = !updateError && !updatedRows?.length
+      ? await supabase.from('profiles').insert({ id: session.user.id, ...profile })
+      : { error: null }
+    const profileError = updateError || insertError
 
     if (profileError) {
       const messageText = profileError.message.toLowerCase()
@@ -158,5 +163,5 @@ export function AdminView({ onBack }: { onBack: () => void }) {
     setSavingId('')
   }
 
-  return <section className="services-view admin-view"><button className="back-link" onClick={onBack}>&lt;- Dashboard</button><div className="admin-header"><div><p className="eyebrow">SYSTEM OWNER ONLY</p><h1>Admin management</h1><p>Manage account access carefully. Changes are saved only after confirmation.</p></div><span className="admin-badge">ADMIN AREA</span></div><div className="admin-warning"><strong>Account access</strong><span>Changing or removing a member's account type affects what they can see and do.</span></div><div className="panel"><p className="eyebrow">ACCOUNT TYPES</p>{members.map((member) => { const memberTypes = types.filter((type) => type.user_id === member.id); const draft = draftTypes[member.id]; return <div className="member-row admin-member-row" key={member.id}><span className="avatar">{member.full_name.slice(0, 2).toUpperCase()}</span><span className="service-info"><strong>{member.full_name}</strong><span className="account-type-list">{memberTypes.length ? memberTypes.map((type) => { const removeKey = `${member.id}:${type.account_type}`; return <span className="account-type-chip" key={type.account_type}>{type.account_type.replaceAll('_', ' ')} <button className="remove-type-button" aria-label={`Remove ${type.account_type} from ${member.full_name}`} onClick={() => void removeType(member.id, type.account_type)}>{confirmingRemove === removeKey ? (savingId === removeKey ? '...' : 'Confirm?') : 'x'}</button></span> }) : <small>No type assigned</small>}</span></span>{draft ? <><span className="pending-change">New: {draft.replaceAll('_', ' ')}</span><button className="cancel-role-button" onClick={() => cancelEdit(member.id)}>Cancel</button>{confirmingId === member.id ? <button className="save-role-button" disabled={savingId === member.id} onClick={() => void saveType(member.id)}>{savingId === member.id ? 'Saving...' : 'Confirm save'}</button> : <button className="save-role-button" onClick={() => setConfirmingId(member.id)}>Review</button>}</> : <select className="role-select" value="" onChange={(event) => setDraftTypes((current) => ({ ...current, [member.id]: event.target.value }))}><option value="">Edit access</option><option value="music_director">Music Director</option><option value="music_leader">Music Leader</option><option value="music_team_member">Music Team Member</option><option value="admin">Admin</option></select>}</div>})}{message && <p className="form-error">{message}</p>}</div></section>
+  return <section className="services-view admin-view"><button className="back-link" onClick={onBack}>&lt;- Dashboard</button><div className="admin-header"><div><p className="eyebrow">SYSTEM OWNER ONLY</p><h1>Admin management</h1><p>Manage account access carefully. Changes are saved only after confirmation.</p></div><span className="admin-badge">ADMIN AREA</span></div><div className="admin-warning"><strong>Account access</strong><span>Changing or removing a member's account type affects what they can see and do.</span></div><div className="panel"><p className="eyebrow">ACCOUNT TYPES</p>{members.map((member) => { const memberTypes = types.filter((type) => type.user_id === member.id); const draft = draftTypes[member.id]; return <div className="member-row admin-member-row" key={member.id}><span className="avatar">{member.full_name.slice(0, 2).toUpperCase()}</span><span className="service-info"><strong>{member.full_name}</strong><span className="account-type-list">{memberTypes.length ? memberTypes.map((type) => { const removeKey = `${member.id}:${type.account_type}`; return <span className="account-type-chip" key={type.account_type}>{type.account_type.replaceAll('_', ' ')} <button className="remove-type-button" aria-label={`Remove ${type.account_type} from ${member.full_name}`} onClick={() => void removeType(member.id, type.account_type)}>{confirmingRemove === removeKey ? (savingId === removeKey ? '...' : 'Confirm?') : 'x'}</button></span> }) : <small>No type assigned</small>}</span></span>{draft ? <><span className="pending-change">New: {draft.replaceAll('_', ' ')}</span><button className="cancel-role-button" onClick={() => cancelEdit(member.id)}>Cancel</button>{confirmingId === member.id ? <button className="save-role-button" disabled={savingId === member.id} onClick={() => void saveType(member.id)}>{savingId === member.id ? 'Saving...' : 'Confirm save'}</button> : <button className="save-role-button" onClick={() => setConfirmingId(member.id)}>Review</button>}</> : <select className="role-select" value="" onChange={(event) => setDraftTypes((current) => ({ ...current, [member.id]: event.target.value }))}><option value="">Edit access</option><option value="music_director">Music Director</option><option value="music_team_member">Music Team Member</option><option value="admin">Admin</option></select>}</div>})}{message && <p className="form-error">{message}</p>}</div></section>
 }

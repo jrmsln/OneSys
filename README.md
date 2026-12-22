@@ -36,6 +36,8 @@ Migration files:
 13. `hardening.sql` aligns service/song writes and archive access with leader roles and adds atomic setlist appends. Run it after all previous migrations.
 	Music Leader is a lineup role, not an account type. The migration removes legacy Music Leader account assignments. A member assigned that role can edit the song library only after confirming the assignment and marking availability for that service date.
 14. `music-leader-access.sql` applies the Music Leader access change separately when `hardening.sql` was already run.
+15. `profile-migration.sql` adds usernames and profile fields.
+16. `sunday-ready.sql` hides private profile fields, lets leaders see availability, and adds setlist reordering. Deploy the `username-login` Edge Function first (see Authentication).
 
 Run SQL files in the Supabase SQL Editor. A successful migration normally reports `Success. No rows returned`.
 
@@ -69,6 +71,8 @@ Leaders complete a service in one guided flow:
 2. **Team lineup:** choose members and the music role they will play.
 3. **Setlist:** add songs from the library and remove them when necessary.
 
+Leaders see each member's availability for the service date while building the lineup. In the setlist they can reorder songs and choose the key for that service. Members open a service from the Dashboard or Calendar and tap a song to see its chart in that key.
+
 Setlists are managed inside a Service. There is no separate Setlist navigation page.
 
 ## Notifications
@@ -98,8 +102,15 @@ Never put those secrets in `.env.local` or frontend code.
 Supported authentication:
 
 - Email and password
+- Username and password, through the `username-login` Edge Function
 - Forgot password through Supabase email
 - Google OAuth
+
+Username sign-in is checked on the server so nobody can look up a member's email from their username. Deploy it without JWT verification, because the caller is not signed in yet:
+
+```powershell
+supabase functions deploy username-login --no-verify-jwt
+```
 
 Facebook OAuth is intentionally not enabled. Configure the Google callback URL in Google Cloud and Supabase before testing Google login.
 
@@ -119,6 +130,7 @@ Facebook OAuth is intentionally not enabled. Configure the Google callback URL i
 ```powershell
 npm.cmd run build
 npm.cmd run lint
+npm.cmd test
 ```
 
 The interface is designed for desktop, tablet, iPad, Android, and iPhone. Phones use a hamburger drawer, stacked content, full-width controls, and no horizontal page scrolling.
